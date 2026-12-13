@@ -1,0 +1,30 @@
+#!/usr/bin/env bash
+set -euo pipefail
+APP_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+PORT="${TOMATO_BROWSER_PORT:-8790}"
+
+for arg in "$@"; do
+  if [ "$arg" = "--headless-crawler" ]; then
+    exec node "$APP_DIR/src/browser-server.mjs" "$@"
+  fi
+done
+
+# Prefer native compiled WKWebView `.app` bundle if present
+for candidate in \
+  "$APP_DIR/mac/dist/Flying Tomato Browser.app" \
+  "$HOME/Applications/Flying Tomato Browser.app" \
+  "/Applications/Flying Tomato Browser.app"; do
+  if [ -d "$candidate" ]; then
+    exec open -a "$candidate" --args "$@"
+  fi
+done
+
+# Fallback: launch encrypted loopback engine directly
+node "$APP_DIR/src/browser-server.mjs" "$@" &
+SRV_PID=$!
+trap 'kill "$SRV_PID" 2>/dev/null || true' EXIT INT TERM
+sleep 1
+if command -v open >/dev/null 2>&1; then
+  open "http://127.0.0.1:${PORT}/"
+fi
+wait "$SRV_PID"
